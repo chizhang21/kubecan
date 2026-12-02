@@ -1,0 +1,10 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: python-runtime
+spec:
+  type: Runtime
+  runtimeClassName: kata
+  runtimeProbe:
+    image: gcr.io/distroless/python3-debian13:nonroot
+    command: [/usr/bin/python3, -c, "import os, tempfile; assert os.getuid() != 0; tempfile.TemporaryFile().close()"]

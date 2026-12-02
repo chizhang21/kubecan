@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - crd/kubecan.io_capabilitydiscoveries.yaml
+  - crd/kubecan.io_capabilitychecks.yaml
+  - operator.yaml
+  - node-agent.yaml
+# Both the controller and its probe Pods run the same binary.
+replacements:
+  - source:
+      kind: Deployment
+      name: kubecan
+      fieldPath: spec.template.spec.containers.[name=manager].image
+    targets:
+      - select:
+          kind: Deployment
+          name: kubecan
+        fieldPaths:
+          - spec.template.spec.containers.[name=manager].env.[name=PROBE_IMAGE].value
+      - select:
+          kind: DaemonSet
+          name: kubecan-node
+        fieldPaths:
+          - spec.template.spec.containers.[name=agent].image

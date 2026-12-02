@@ -1,0 +1,10 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: workspace-readback
+spec:
+  type: Storage
+  storageClassName: standard
+  # runtimeClassName: kata
+  # fsGroup: 65532
+  # storageTest: FileSemantics

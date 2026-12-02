@@ -1,0 +1,188 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubecan-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubecan
+  namespace: kubecan-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubecan
+rules:
+  - apiGroups: [kubecan.io]
+    resources: [capabilitydiscoveries]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [kubecan.io]
+    resources: [capabilitychecks]
+    verbs: [get, list, watch]
+  - apiGroups: [kubecan.io]
+    resources: [capabilitydiscoveries/status, capabilitychecks/status]
+    verbs: [get, update, patch]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, csidrivers, csinodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [persistentvolumes]
+    verbs: [get]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshotclasses]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubecan
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubecan
+subjects:
+  - kind: ServiceAccount
+    name: kubecan
+    namespace: kubecan-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubecan-leader
+  namespace: kubecan-system
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, create, update]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubecan-leader
+  namespace: kubecan-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kubecan-leader
+subjects:
+  - kind: ServiceAccount
+    name: kubecan
+    namespace: kubecan-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubecan
+  namespace: kubecan-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubecan
+  template:
+    metadata:
+      labels:
+        app: kubecan
+    spec:
+      serviceAccountName: kubecan
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: manager
+          image: kubecan:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: PROBE_IMAGE
+              value: kubecan:dev
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kubecan-probes}
+rules:
+  - apiGroups: [kubecan.io]
+    resources: [capabilitychecks]
+    verbs: [patch]
+  - apiGroups: [kubecan.io]
+    resources: [capabilitychecks/finalizers]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, create, patch, delete]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, create, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, create, delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, create, patch, delete]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [get, create, delete]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: kubecan-probes, namespace: kubecan-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kubecan-probes}
+subjects:
+  - {kind: ServiceAccount, name: kubecan, namespace: kubecan-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kubecan-viewer}
+rules:
+  - apiGroups: [kubecan.io]
+    resources: [capabilitydiscoveries]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kubecan-check-submitter}
+rules:
+  - apiGroups: [kubecan.io]
+    resources: [capabilitychecks]
+    verbs: [create, get, list, watch, delete]

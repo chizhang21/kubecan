@@ -1,0 +1,10 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: workload-connectivity
+spec:
+  type: Network
+  network:
+    test: Connectivity
+    url: http://app.my-workload.svc.cluster.local:8080/health
+    podLabels: {role: sandbox}

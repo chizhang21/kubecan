@@ -1,0 +1,475 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: (devel)
+  name: capabilitychecks.kubecan.io
+spec:
+  group: kubecan.io
+  names:
+    kind: CapabilityCheck
+    listKind: CapabilityCheckList
+    plural: capabilitychecks
+    singular: capabilitycheck
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.type
+      name: Type
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.stage
+      name: Stage
+      type: string
+    - jsonPath: .status.nodeName
+      name: Node
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              application:
+                properties:
+                  command:
+                    items:
+                      type: string
+                    minItems: 1
+                    type: array
+                  image:
+                    minLength: 1
+                    type: string
+                required:
+                - command
+                - image
+                type: object
+              fsGroup:
+                description: FSGroup selects the volume group used by the target workload.
+                format: int64
+                minimum: 0
+                type: integer
+              network:
+                description: NetworkCheck selects the workload network identity and
+                  test.
+                properties:
+                  dnsConfig:
+                    description: |-
+                      PodDNSConfig defines the DNS parameters of a pod in addition to
+                      those generated from DNSPolicy.
+                    properties:
+                      nameservers:
+                        description: |-
+                          A list of DNS name server IP addresses.
+                          This will be appended to the base nameservers generated from DNSPolicy.
+                          Duplicated nameservers will be removed.
+                        items:
+                          type: string
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      options:
+                        description: |-
+                          A list of DNS resolver options.
+                          This will be merged with the base options generated from DNSPolicy.
+                          Duplicated entries will be removed. Resolution options given in Options
+                          will override those that appear in the base DNSPolicy.
+                        items:
+                          description: PodDNSConfigOption defines DNS resolver options
+                            of a pod.
+                          properties:
+                            name:
+                              description: |-
+                                Name is this DNS resolver option's name.
+                                Required.
+                              type: string
+                            value:
+                              description: Value is this DNS resolver option's value.
+                              type: string
+                          type: object
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      searches:
+                        description: |-
+                          A list of DNS search domains for host-name lookup.
+                          This will be appended to the base search paths generated from DNSPolicy.
+                          Duplicated search paths will be removed.
+                        items:
+                          type: string
+                        type: array
+                        x-kubernetes-list-type: atomic
+                    type: object
+                  dnsPolicy:
+                    description: DNSPolicy defines how a pod's DNS will be configured.
+                    enum:
+                    - ClusterFirst
+                    - Default
+                    - None
+                    type: string
+                  podLabels:
+                    additionalProperties:
+                      type: string
+                    type: object
+                  serviceAccountName:
+                    type: string
+                  test:
+                    enum:
+                    - Connectivity
+                    - Isolation
+                    type: string
+                  url:
+                    maxLength: 2048
+                    pattern: ^https?://.+
+                    type: string
+                required:
+                - test
+                type: object
+                x-kubernetes-validations:
+                - message: Isolation reserves its network-check and network-role labels
+                  rule: self.test != 'Isolation' || !has(self.podLabels) || (!('kubecan.io/network-check'
+                    in self.podLabels) && !('kubecan.io/network-role' in self.podLabels))
+                - message: Connectivity requires a URL and Isolation selects its own
+                    target
+                  rule: (self.test == 'Connectivity') == has(self.url)
+              nodeName:
+                description: NodeName selects the first node using scheduler affinity.
+                type: string
+              objectStorage:
+                description: ObjectStorageCheck exercises an S3-compatible bucket
+                  using the Pod's federated identity.
+                properties:
+                  bucket:
+                    maxLength: 63
+                    pattern: ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: bucket name must use valid S3 labels and cannot be
+                        an IP address
+                      rule: '!self.contains(''..'') && !self.contains(''.-'') && !self.contains(''-.'')
+                        && !self.matches(''^([0-9]+[.]){3}[0-9]+$'')'
+                  endpoint:
+                    pattern: ^https://[^/@?#]+/?$
+                    type: string
+                  prefix:
+                    maxLength: 900
+                    type: string
+                  region:
+                    pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+                    type: string
+                  serviceAccountName:
+                    minLength: 1
+                    type: string
+                required:
+                - bucket
+                - region
+                - serviceAccountName
+                type: object
+              runtimeClassName:
+                minLength: 1
+                type: string
+              runtimeProbe:
+                properties:
+                  command:
+                    items:
+                      type: string
+                    minItems: 1
+                    type: array
+                  image:
+                    minLength: 1
+                    type: string
+                  resources:
+                    properties:
+                      limits:
+                        additionalProperties:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                        description: ResourceList is a set of (resource name, quantity)
+                          pairs.
+                        type: object
+                      requests:
+                        additionalProperties:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                        description: ResourceList is a set of (resource name, quantity)
+                          pairs.
+                        type: object
+                    type: object
+                required:
+                - command
+                - image
+                type: object
+              snapshotClassName:
+                minLength: 1
+                type: string
+              storageClassName:
+                minLength: 1
+                type: string
+              storageTest:
+                enum:
+                - Persistence
+                - Migration
+                - SharedAccess
+                - Expansion
+                - Snapshot
+                - FileSemantics
+                - Application
+                type: string
+              type:
+                enum:
+                - Runtime
+                - Storage
+                - Network
+                - ObjectStorage
+                type: string
+            required:
+            - type
+            type: object
+            x-kubernetes-validations:
+            - message: create a new check to change the inputs
+              rule: self == oldSelf
+            - message: Runtime requires only runtimeClassName
+              rule: self.type != 'Runtime' || (has(self.runtimeClassName) && !has(self.storageClassName))
+            - message: Storage requires storageClassName
+              rule: self.type != 'Storage' || has(self.storageClassName)
+            - message: ObjectStorage requires its bucket and workload settings
+              rule: (self.type == 'ObjectStorage') == has(self.objectStorage)
+            - message: Network checks require network settings
+              rule: (self.type == 'Network') == has(self.network)
+            - message: storageClassName requires Storage
+              rule: self.type == 'Storage' || !has(self.storageClassName)
+            - message: runtimeProbe requires a Runtime check
+              rule: self.type == 'Runtime' || !has(self.runtimeProbe)
+            - message: storage options require a Storage check
+              rule: self.type == 'Storage' || (!has(self.storageTest) && !has(self.application)
+                && !has(self.snapshotClassName) && !has(self.fsGroup))
+            - message: Snapshot requires snapshotClassName
+              rule: (has(self.storageTest) && self.storageTest == 'Snapshot') == has(self.snapshotClassName)
+            - message: Application requires an application probe
+              rule: (has(self.storageTest) && self.storageTest == 'Application') ==
+                has(self.application)
+          status:
+            properties:
+              admittedVolumeGroups:
+                additionalProperties:
+                  description: AdmittedVolumeGroup is the Pod security context observed
+                    for one storage probe.
+                  properties:
+                    fsGroup:
+                      format: int64
+                      type: integer
+                    podUID:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                  required:
+                  - podUID
+                  type: object
+                type: object
+              claimUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              completedAt:
+                format: date-time
+                type: string
+              diagnosticPodUID:
+                description: DiagnosticPodUID ties a retained waiting reason to the
+                  probe that observed it.
+                type: string
+              expansionTarget:
+                anyOf:
+                - type: integer
+                - type: string
+                pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                x-kubernetes-int-or-string: true
+              filesystemBytesAfter:
+                format: int64
+                type: integer
+              filesystemBytesBefore:
+                format: int64
+                type: integer
+              isolation:
+                properties:
+                  allowed:
+                    type: string
+                  baselineVerified:
+                    type: boolean
+                  objects:
+                    additionalProperties:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                    type: object
+                  restricted:
+                    type: string
+                type: object
+              message:
+                type: string
+              mountedNodes:
+                description: MountedNodes records nodes where the probe container
+                  started with its requested PVC mounted.
+                items:
+                  type: string
+                type: array
+              network:
+                properties:
+                  dns:
+                    type: string
+                  http:
+                    type: string
+                  httpStatus:
+                    type: integer
+                  message:
+                    type: string
+                  tcp:
+                    type: string
+                required:
+                - dns
+                - http
+                - tcp
+                type: object
+              nodeName:
+                type: string
+              objectProbeUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              objectStorage:
+                description: ObjectStorageResult retains the exact marker identity
+                  to allow interrupted cleanup.
+                properties:
+                  delete:
+                    type: string
+                  etag:
+                    type: string
+                  key:
+                    type: string
+                  read:
+                    type: string
+                  reason:
+                    type: string
+                  versionID:
+                    type: string
+                  write:
+                    type: string
+                required:
+                - key
+                type: object
+              phase:
+                type: string
+              probeImage:
+                type: string
+              probeNodes:
+                additionalProperties:
+                  description: ProbeNode identifies the Node incarnation on which
+                    a named probe ran.
+                  properties:
+                    name:
+                      type: string
+                    podUID:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                    uid:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                  required:
+                  - name
+                  - podUID
+                  - uid
+                  type: object
+                description: ProbeNodes is keyed by the probe operation (e.g. write,
+                  read, host, or peer).
+                type: object
+              provisionedBy:
+                type: string
+              readerNode:
+                type: string
+              reason:
+                type: string
+              restoredClaimUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              runtimeClassUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              sharedPods:
+                additionalProperties:
+                  description: |-
+                    UID is a type that holds unique ID values, including UUIDs.  Because we
+                    don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                    intent and helps make sure that UIDs and names do not get conflated.
+                  type: string
+                description: SharedPods pins the host and peer UID from their first
+                  observation, including pending Pods.
+                type: object
+              snapshotUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              stage:
+                type: string
+              storageClassUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
+              volumeName:
+                type: string
+              writerNode:
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

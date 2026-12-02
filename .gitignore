@@ -1,0 +1,16 @@
+# Local project notes and tool settings
+/AGENTS.md
+/agents.md
+/backlogs.md
+/auto.md
+/.agents/
+/.codex/
+/.aws/
+/.kube/
+
+# Local build and test output
+/.cache/
+/bin/
+/kubecan
+/coverage.out
+*.test

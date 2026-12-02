@@ -1,0 +1,10 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: workspace-snapshot
+spec:
+  type: Storage
+  storageClassName: csi-hostpath-sc
+  storageTest: Snapshot
+  snapshotClassName: csi-hostpath-snapclass
+  fsGroup: 65532

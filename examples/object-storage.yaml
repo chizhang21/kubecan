@@ -1,0 +1,11 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: sandbox-bucket
+spec:
+  type: ObjectStorage
+  objectStorage:
+    serviceAccountName: sandbox
+    bucket: agent-workspaces
+    region: us-east-1
+    prefix: probes

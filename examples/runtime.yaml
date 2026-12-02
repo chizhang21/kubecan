@@ -1,0 +1,7 @@
+apiVersion: kubecan.io/v1alpha1
+kind: CapabilityCheck
+metadata:
+  name: runtime-startup
+spec:
+  type: Runtime
+  runtimeClassName: kata

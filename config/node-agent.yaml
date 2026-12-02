@@ -1,0 +1,116 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubecan-node
+  namespace: kubecan-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubecan-node
+  namespace: kubecan-system
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubecan-node
+  namespace: kubecan-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kubecan-node
+subjects:
+  - kind: ServiceAccount
+    name: kubecan-node
+    namespace: kubecan-system
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: node-reports.kubecan.io
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [configmaps]
+  matchConditions:
+    - name: node-agent
+      expression: request.userInfo.username == 'system:serviceaccount:kubecan-system:kubecan-node'
+  validations:
+    - expression: >-
+        'authentication.kubernetes.io/pod-uid' in request.userInfo.extra &&
+        object.metadata.name == 'kubecan-report-' + request.userInfo.extra['authentication.kubernetes.io/pod-uid'][0] &&
+        has(object.metadata.ownerReferences) && size(object.metadata.ownerReferences) == 1 &&
+        object.metadata.ownerReferences[0].kind == 'Pod' &&
+        object.metadata.ownerReferences[0].uid == request.userInfo.extra['authentication.kubernetes.io/pod-uid'][0] &&
+        object.metadata.ownerReferences[0].name == request.userInfo.extra['authentication.kubernetes.io/pod-name'][0]
+      message: A node agent can only publish the report owned by its bound Pod.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: node-reports.kubecan.io
+spec:
+  policyName: node-reports.kubecan.io
+  validationActions: [Deny]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kubecan-node
+  namespace: kubecan-system
+spec:
+  selector:
+    matchLabels:
+      app: kubecan-node
+  template:
+    metadata:
+      labels:
+        app: kubecan-node
+    spec:
+      serviceAccountName: kubecan-node
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: kubecan:dev
+          imagePullPolicy: IfNotPresent
+          args: [node-agent]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_UID
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: probe-request, mountPath: /etc/kubecan, readOnly: true}
+            - {name: host-sys, mountPath: /host/sys, readOnly: true}
+            - {name: host-dev, mountPath: /host/dev, readOnly: true}
+      volumes:
+        - name: probe-request
+          downwardAPI:
+            items:
+              - path: node-probe
+                fieldRef: {fieldPath: "metadata.annotations['kubecan.io/node-probe']"}
+        - name: host-dev
+          hostPath: {path: /dev, type: Directory}
+        - name: host-sys
+          hostPath: {path: /sys, type: Directory}
