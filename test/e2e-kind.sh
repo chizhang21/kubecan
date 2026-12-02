@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run against an installed operator on a disposable Kind cluster.
+# Run against a Helm installation on a disposable Kind cluster.
 set -euo pipefail
-context=${1:?usage: bash test/e2e-kind.sh KIND_CONTEXT}
+context=${1:?usage: bash test/e2e-kind.sh KIND_CONTEXT [RELEASE_NAMESPACE]}
+operator_ns=${2:-kubecan-system}
 k=(kubectl --context "$context")
 ns=$("${k[@]}" create -f - -o jsonpath='{.metadata.name}' <<'YAML'
 apiVersion: v1
@@ -35,10 +36,10 @@ YAML
 "${k[@]}" wait capabilitydiscovery/cluster --for='jsonpath={.status.facts.storageClasses[?(@.name=="standard")].name}=standard' --timeout=90s
 
 "${k[@]}" wait capabilitydiscovery/cluster --for=condition=EvidenceDiscovered --timeout=90s
-"${k[@]}" -n kubecan-system rollout status daemonset/kubecan-node --timeout=90s
-echo "Checking $context in namespace $ns"
+"${k[@]}" -n "$operator_ns" rollout status daemonset/kubecan-node --timeout=90s
+echo "Checking $context in namespace $ns (operator namespace: $operator_ns)"
 kn=("${k[@]}" -n "$ns")
-"${kn[@]}" create rolebinding kubecan-probes --clusterrole=kubecan-probes --serviceaccount=kubecan-system:kubecan
+"${kn[@]}" create rolebinding kubecan-probes --clusterrole=kubecan-probes --serviceaccount="$operator_ns:kubecan"
 "${kn[@]}" create -f - <<YAML
 apiVersion: kubecan.io/v1alpha1
 kind: CapabilityCheck

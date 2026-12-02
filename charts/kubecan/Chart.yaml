@@ -1,0 +1,8 @@
+apiVersion: v2
+name: kubecan
+description: Discover and verify Kubernetes cluster capabilities
+home: https://github.com/chizhang21/kubecan
+type: application
+version: 0.1.0
+appVersion: "dev"
+kubeVersion: ">=1.30.0-0"

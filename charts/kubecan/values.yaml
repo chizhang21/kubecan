@@ -1,0 +1,12 @@
+image:
+  # The operator, node agent and built-in probes all use this image.
+  repository: kubecan
+  tag: dev
+  # A digest takes precedence over the tag when set.
+  digest: ""
+  # Built-in probes always use IfNotPresent.
+  pullPolicy: IfNotPresent
+
+nodeAgent:
+  # Disable if the cluster cannot admit the read-only hostPath mounts.
+  enabled: true

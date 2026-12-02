@@ -14,36 +14,42 @@ kubecan is a Go operator that discovers Kubernetes and OpenShift cluster capabil
 
 ## Usage
 
-### Build and install
+### Install with Helm
 
-Build with Go 1.26 or later. The installation uses the v1 ValidatingAdmissionPolicy API (Kubernetes 1.30+), bound Pod service account tokens, and a Linux node agent. The controller, agent and built-in probes use one image.
+Install the [kubecan chart](charts/kubecan) once per cluster. It requires Kubernetes 1.30 or later. The controller, Linux node agent, and built-in probes share one image.
+
+On a local Kind cluster named `dev`, build and load the chart's default image, then install:
 
 ```sh
-go build -o /tmp/kubecan ./cmd/kubecan
-go test ./...
 docker build -t kubecan:dev .
+kind load docker-image kubecan:dev --name dev
+helm upgrade --install kubecan ./charts/kubecan \
+  --kube-context kind-dev --namespace kubecan-system --create-namespace --wait
 ```
 
-On a local Kind cluster, load the image before installing. Replace `dev` with the cluster's name and point your current kubectl context at that cluster.
+On another cluster, build and publish the image to a registry your cluster can pull from. Set `image.repository` and a version-specific `image.tag`, or set `image.digest` to pin the image. For example, after publishing `registry.example.com/kubecan:v0.1.0`:
 
 ```sh
-kind load docker-image kubecan:dev --name dev
-kubectl apply -k config
-kubectl -n kubecan-system rollout status deployment/kubecan
-kubectl -n kubecan-system rollout status daemonset/kubecan-node
+helm upgrade --install kubecan ./charts/kubecan \
+  --kube-context my-cluster --namespace kubecan-system --create-namespace --wait \
+  --set image.repository=registry.example.com/kubecan --set-string image.tag=v0.1.0
 ```
 
-For another cluster, publish the image with a version-specific tag or digest and set the Deployment image in `config/operator.yaml`. The Kustomize replacement sets the node agent image and `PROBE_IMAGE` to match. Install with `kubectl --context <context> apply -k config`.
+The node agent requires bound Pod service account tokens and read-only `hostPath` mounts. Set `nodeAgent.enabled=false` to install without host-level evidence if those mounts are not permitted. Other discovery and explicit checks still work.
+
+**Upgrades and removal.** Helm installs the bundled CRDs on first install but does not upgrade or delete them. If a new chart changes the CRD schemas, update the CRDs from that chart before upgrading. Finish running checks, including object marker cleanup, before uninstalling the release. Uninstalling does not delete the check history or discovery data.
+
+To adopt an existing manifest-based installation, install the chart in the same namespace with `--take-ownership` (Helm 3.17+) and set the image to the one you intend to run. Do not delete the CRDs: deleting them also deletes the existing custom resources.
 
 ### Run a check
 
-On the example Kind cluster, start with the discovery summary.
+Use the same Kubernetes context you passed to Helm. Start with the discovery summary.
 
 ```sh
 kubectl get capabilitydiscovery cluster -o yaml
 ```
 
-To check whether a replacement Pod can read the workspace, choose an existing workload namespace and set the StorageClass in [the persistence example](examples/storage.yaml) to one from your cluster. The commands below use the namespace `my-workload` and the example's `standard` StorageClass. Grant the probe role once in that namespace.
+To check whether a replacement Pod can read the workspace, choose an existing workload namespace and set the StorageClass in [the persistence example](examples/storage.yaml) to one from your cluster. The commands below use `my-workload` and the example's `standard` StorageClass. Grant the probe role once in that namespace. If you installed the Helm release in a namespace other than `kubecan-system`, use that namespace in `--serviceaccount`.
 
 ```sh
 kubectl -n my-workload create rolebinding kubecan-probes \
@@ -171,16 +177,24 @@ Set `network.test: Isolation` to check ingress policy enforcement. Two clients f
 
 ## RBAC
 
-The controller reads discovery sources cluster-wide, creates the summary and its pages, deletes superseded pages, and updates both CRD status subresources. Probe resource permissions come from a namespace RoleBinding to `kubecan-probes`. The installer creates this binding in `kubecan-system`. Use `kubecan-viewer` for discovery readers and a namespace binding to `kubecan-check-submitter` for trusted probe submitters. They can select an application image, a workload ServiceAccount and the endpoint that receives signed S3 requests.
+The controller reads discovery sources cluster-wide, creates the summary and its pages, deletes superseded pages, and updates both CRD status subresources. Probe resource permissions come from a namespace RoleBinding to `kubecan-probes`. The Helm chart creates this binding in the release namespace. Use `kubecan-viewer` for discovery readers and a namespace binding to `kubecan-check-submitter` for trusted probe submitters. They can select an application image, a workload ServiceAccount and the endpoint that receives signed S3 requests.
 
 The node agent's separate ServiceAccount can only create and patch ConfigMaps in the operator namespace. Admission restricts it to the report for its bound Pod. The controller can patch agent Pod annotations in the operator namespace. Its node agent container drops all capabilities and mounts host `/dev` and `/sys` read-only to inspect device and kernel metadata. Clusters enforcing restricted hostPath admission need an allowance for the node agent; on OpenShift this includes its SCC. Workload probes disable the default Kubernetes API token mount. Object storage probes use the workload identity integration’s projected token.
 
 ## Development
 
-Regenerate the checked-in API artifacts after changing the Go types.
+Build and test with Go 1.26 or later, and lint the Helm chart:
 
 ```sh
-go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.22.0 object crd paths=./api/... output:crd:artifacts:config=config/crd
+go build -o /tmp/kubecan ./cmd/kubecan
+go test ./...
+helm lint ./charts/kubecan
 ```
 
-On a disposable Linux Kind cluster with kubecan installed and the standard StorageClass, run `bash test/e2e-kind.sh kind-dev`. The suite copies the standard StorageClass for the run, checks runtime execution, persistence, file semantics and discovery, verifies that reading a missing marker fails, and checks for leftover Pods and PVCs.
+Regenerate the checked-in API artifacts after changing the Go types:
+
+```sh
+go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.22.0 object crd paths=./api/... output:crd:artifacts:config=charts/kubecan/crds
+```
+
+On a disposable Linux Kind cluster with kubecan installed via Helm, the node agent enabled, and the standard StorageClass, run `bash test/e2e-kind.sh kind-dev`. Pass the release namespace as the second argument if it is not `kubecan-system`. The suite checks runtime execution, persistence, file semantics, discovery, and cleanup.

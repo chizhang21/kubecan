@@ -1,14 +1,15 @@
+{{- if .Values.nodeAgent.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: kubecan-node
-  namespace: kubecan-system
+  namespace: {{ .Release.Namespace | quote }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: kubecan-node
-  namespace: kubecan-system
+  namespace: {{ .Release.Namespace | quote }}
 rules:
   - apiGroups: [""]
     resources: [configmaps]
@@ -18,7 +19,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: kubecan-node
-  namespace: kubecan-system
+  namespace: {{ .Release.Namespace | quote }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -26,7 +27,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: kubecan-node
-    namespace: kubecan-system
+    namespace: {{ .Release.Namespace | quote }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -42,7 +43,7 @@ spec:
         resources: [configmaps]
   matchConditions:
     - name: node-agent
-      expression: request.userInfo.username == 'system:serviceaccount:kubecan-system:kubecan-node'
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:kubecan-node'" .Release.Namespace | quote }}
   validations:
     - expression: >-
         'authentication.kubernetes.io/pod-uid' in request.userInfo.extra &&
@@ -65,7 +66,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: kubecan-node
-  namespace: kubecan-system
+  namespace: {{ .Release.Namespace | quote }}
 spec:
   selector:
     matchLabels:
@@ -86,8 +87,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent
-          image: kubecan:dev
-          imagePullPolicy: IfNotPresent
+          image: {{ include "kubecan.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           args: [node-agent]
           env:
             - name: POD_NAME
@@ -114,3 +115,4 @@ spec:
           hostPath: {path: /dev, type: Directory}
         - name: host-sys
           hostPath: {path: /sys, type: Directory}
+{{- end }}
