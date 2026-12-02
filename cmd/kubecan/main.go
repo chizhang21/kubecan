@@ -47,7 +47,7 @@ func run() error {
 			evidence.ETag, evidence.VersionID = os.Args[6], os.Args[7]
 		}
 		result := probe.ObjectProbe(ctrl.SetupSignalHandler(), spec, os.Args[3], os.Args[4], os.Args[2] == "object-cleanup", evidence)
-		data, err := json.Marshal(result)
+		data, err := probe.EncodeObjectReceipt(result)
 		if err != nil {
 			return err
 		}

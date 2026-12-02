@@ -4,16 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"strings"
 	"testing"
 
 	api "github.com/chizhang21/kubecan/api/v1alpha1"
+	"github.com/chizhang21/kubecan/internal/probe"
 	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 func TestObjectProbeLifecycleAndIdentity(t *testing.T) {
@@ -71,6 +72,84 @@ func TestObjectProbeLifecycleAndIdentity(t *testing.T) {
 	}
 }
 
+func TestLongKeyReceiptLifecycle(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		c := &api.CapabilityCheck{ObjectMeta: metav1.ObjectMeta{Name: "check", Namespace: "team", UID: "uid", CreationTimestamp: metav1.Now(), Finalizers: []string{objectFinalizer}},
+			Spec:   api.CheckSpec{Type: "ObjectStorage", ObjectStorage: &api.ObjectStorageCheck{Bucket: "bucket", Prefix: strings.Repeat("&", 900), ServiceAccountName: "sa"}},
+			Status: api.CheckStatus{Phase: "Running", Stage: objectStage, ObjectProbeUID: "writer", ProbeImage: "current"}}
+		if legacy {
+			c.Status.ProbeImage = "previous"
+		}
+		key := probe.ObjectKey(c.Spec.ObjectStorage.Prefix, string(c.UID))
+		result := api.ObjectStorageResult{Key: key, Write: "Succeeded", Read: "Succeeded", Delete: "Succeeded", ETag: "etag"}
+		message, err := probe.EncodeObjectReceipt(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if legacy {
+			old, err := json.Marshal(result)
+			if err != nil || len(old) <= 4096 {
+				t.Fatal("invalid fixture", err)
+			}
+			message = old[len(old)-4096:]
+		}
+		terminated := func(message []byte) core.PodStatus {
+			return core.PodStatus{Phase: core.PodSucceeded, ContainerStatuses: []core.ContainerStatus{{Name: "probe", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Message: string(message)}}}}}
+		}
+		writer := objectPod(c, "object")
+		writer.UID = "writer"
+		writer.Status = terminated(message)
+		cl := testClient(t, c, writer)
+		r := Check{Client: cl, Reader: cl, Image: "current"}
+		req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(c)}
+		step := func() {
+			t.Helper()
+			if _, err := r.Reconcile(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+			if err := cl.Get(t.Context(), req.NamespacedName, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		step()
+		if legacy {
+			if c.Status.Reason != "MissingObjectReceipt" || !hasObjectFinalizer(c) {
+				t.Fatal(c.Status)
+			}
+			old := objectPod(c, "object-cleanup")
+			old.Status = terminated(message)
+			if err := cl.Create(t.Context(), old); err != nil {
+				t.Fatal(err)
+			}
+			step() // remove the old writer, never reissue its PUT
+			step() // retire the unreadable old recovery Pod
+			step() // create the current recovery Pod
+			p := &core.Pod{}
+			if err := cl.Get(t.Context(), client.ObjectKeyFromObject(old), p); err != nil {
+				t.Fatal(err)
+			}
+			if !hasObjectFinalizer(c) || p.Spec.Containers[0].Image != "current" || p.Spec.Containers[0].Args[1] != "object-cleanup" {
+				t.Fatal(c.Status, p.Spec)
+			}
+			message, err = probe.EncodeObjectReceipt(api.ObjectStorageResult{Key: key, Delete: "Succeeded"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Status = terminated(message)
+			if err := cl.Status().Update(t.Context(), p); err != nil {
+				t.Fatal(err)
+			}
+			step()
+		} else if c.Status.Phase != "Succeeded" {
+			t.Fatal(c.Status)
+		}
+		step()
+		if hasObjectFinalizer(c) || c.Status.ObjectStorage == nil || c.Status.ObjectStorage.Key != key || c.Status.ObjectStorage.Delete != "Succeeded" {
+			t.Fatal(c.Finalizers, c.Status)
+		}
+	}
+}
+
 func TestLostOriginalObjectWriterDoesNotStartAnotherWrite(t *testing.T) {
 	ctx := t.Context()
 	c := &api.CapabilityCheck{ObjectMeta: metav1.ObjectMeta{Name: "bucket", Namespace: "agent", UID: "uid", CreationTimestamp: metav1.Now(), Finalizers: []string{objectFinalizer}}, Spec: api.CheckSpec{Type: "ObjectStorage", ObjectStorage: &api.ObjectStorageCheck{Region: "us-east-1", Bucket: "bucket", ServiceAccountName: "tenant"}}, Status: api.CheckStatus{Phase: "Running", Stage: objectStage, ProbeImage: "builtin", ObjectProbeUID: "original"}}
@@ -88,6 +167,29 @@ func TestLostOriginalObjectWriterDoesNotStartAnotherWrite(t *testing.T) {
 	var list core.PodList
 	if err := cl.List(ctx, &list); err != nil || len(list.Items) != 1 || list.Items[0].Name != childMeta(c, "object-cleanup").Name {
 		t.Fatal(list, err)
+	}
+}
+
+func TestUpgradeConsumesAcknowledgedCleanupFromPinnedImage(t *testing.T) {
+	now := metav1.Now()
+	c := &api.CapabilityCheck{ObjectMeta: metav1.ObjectMeta{Name: "check", Namespace: "team", UID: "uid", Finalizers: []string{objectFinalizer}},
+		Spec:   api.CheckSpec{Type: "ObjectStorage", ObjectStorage: &api.ObjectStorageCheck{Bucket: "bucket", ServiceAccountName: "sa"}},
+		Status: api.CheckStatus{Stage: objectStage, Phase: "Inconclusive", CompletedAt: &now, ProbeImage: "previous"}}
+	p := objectPod(c, "object-cleanup")
+	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "probe", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{Message: `{"key":"kubecan-uid","delete":"Succeeded"}`}}}}
+	cl := testClient(t, c, p)
+	r := Check{Client: cl, Reader: cl, Image: "current"}
+	key := client.ObjectKeyFromObject(c)
+	for range 2 {
+		if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
+			t.Fatal(err)
+		}
+		if err := cl.Get(t.Context(), key, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hasObjectFinalizer(c) || c.Status.ObjectStorage == nil || c.Status.ObjectStorage.Delete != "Succeeded" {
+		t.Fatal(c.Finalizers, c.Status)
 	}
 }
 

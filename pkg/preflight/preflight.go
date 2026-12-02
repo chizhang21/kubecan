@@ -59,9 +59,9 @@ func Validate(ctx context.Context, reader Getter, namespace string, spec corev1.
 		switch {
 		case err == nil:
 			return true
-		case apierrors.IsNotFound(err):
-			// A missing API endpoint can also return a 404. Only attribute a
-			// NotFound to the reference when the server names that object.
+		case apierrors.IsNotFound(err) && !apierrors.IsUnexpectedServerError(err):
+			// client-go synthesizes a named NotFound for unstructured 404s
+			// (e.g. from a proxy). Only trust a named Kubernetes Status.
 			var status apierrors.APIStatus
 			if errors.As(err, &status) && status.Status().Details != nil && status.Status().Details.Name == name {
 				add(path, notFound, fmt.Sprintf("%s %q does not exist", kind, name))

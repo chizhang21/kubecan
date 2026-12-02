@@ -52,13 +52,10 @@ func objectReceipt(c *api.CapabilityCheck, p, want *core.Pod) (api.ObjectStorage
 	}
 	_, term := probePhase(p)
 	if term == nil || term.ExitCode != 0 || !metav1.IsControlledBy(p, c) || p.Spec.ServiceAccountName != want.Spec.ServiceAccountName ||
-		!matchesProbe(p, want, nil) || json.Unmarshal([]byte(term.Message), &result) != nil || result.Key != probe.ObjectKey(c.Spec.ObjectStorage.Prefix, string(c.UID)) {
+		!matchesProbe(p, want, nil) {
 		return result, false
 	}
-	if want.Name == childMeta(c, "object").Name && result.Delete == "Succeeded" && result.ETag == "" && result.VersionID == "" {
-		return result, false
-	}
-	return result, true
+	return probe.DecodeObjectReceipt(term.Message, probe.ObjectKey(c.Spec.ObjectStorage.Prefix, string(c.UID)), want.Name == childMeta(c, "object").Name)
 }
 
 // The UID is persisted before the scheduling gate is lifted. A replacement Pod
@@ -131,7 +128,7 @@ func (r *Check) objectStep(ctx context.Context, c *api.CapabilityCheck, deadline
 		if ok {
 			c.Status.ObjectStorage = &report
 			if phase == core.PodSucceeded {
-				if report.Write == "Succeeded" && report.Read == "Succeeded" && report.Delete == "Succeeded" && (report.ETag != "" || report.VersionID != "") {
+				if report.Write == "Succeeded" && report.Read == "Succeeded" && report.Delete == "Succeeded" {
 					complete(c, "Workload identity wrote, read and removed the object marker")
 				} else if report.Write == "Unknown" {
 					inconclusive(c, "ObjectWriteUnconfirmed", report.Reason)
@@ -229,9 +226,9 @@ func (r *Check) settleObject(ctx context.Context, c *api.CapabilityCheck) (ctrl.
 		return r.updateObjectFinalizer(ctx, c, false)
 	}
 	want = objectPod(c, "object-cleanup")
-	legacy := probe.LegacyObjectBucket(c.Spec.ObjectStorage.Bucket)
-	if legacy {
-		// Use the upgraded recovery code even when an older writer image is pinned.
+	if r.Image != "" {
+		// Recover with this controller's receipt format, even if the writer
+		// was pinned to an older image that produced a truncated receipt.
 		want.Spec.Containers[0].Image = r.Image
 		want.Annotations = map[string]string{recoveryImageAnnotation: r.Image}
 	}
@@ -239,15 +236,23 @@ func (r *Check) settleObject(ctx context.Context, c *api.CapabilityCheck) (ctrl.
 	if err := r.ensure(ctx, c, want, &cleanup); err != nil {
 		return cleanupError("Prepare cleanup Pod", err)
 	}
-	if legacy && slices.ContainsFunc(cleanup.Spec.Containers, func(ctr core.Container) bool {
+	if r.Image != "" && slices.ContainsFunc(cleanup.Spec.Containers, func(ctr core.Container) bool {
 		return ctr.Name == "probe" && ctr.Image != r.Image
 	}) {
 		if cleanup.Annotations[recoveryImageAnnotation] == r.Image {
 			res.Delete, res.Reason = "Unknown", "Admission changed the recovery probe image"
 			return ctrl.Result{RequeueAfter: time.Minute}, r.saveObjectCleanup(ctx, c, res)
 		}
-		_, err := r.remove(ctx, c, "object-cleanup")
-		return cleanupError("Replace legacy cleanup Pod", err)
+		// Don't repeat an already acknowledged deletion just because an upgrade
+		// changed images. Only trust a checked receipt from the pinned image;
+		// older probes could not safely recover legacy bucket names.
+		pinned := objectPod(c, "object-cleanup")
+		receipt, ok := objectReceipt(c, &cleanup, pinned)
+		if probe.LegacyObjectBucket(c.Spec.ObjectStorage.Bucket) || !ok || !markerRemoved(&receipt) {
+			_, err := r.remove(ctx, c, "object-cleanup")
+			return cleanupError("Replace outdated cleanup Pod", err)
+		}
+		want = pinned
 	}
 	phase, term := probePhase(&cleanup)
 	if phase != core.PodFailed && term == nil {

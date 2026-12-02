@@ -3,6 +3,8 @@ package preflight_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 
@@ -10,7 +12,10 @@ import (
 	core "k8s.io/api/core/v1"
 	node "k8s.io/api/node/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -109,6 +114,26 @@ func TestClaimReadsAndModes(t *testing.T) {
 	})
 	if !reflect.DeepEqual(reads, map[string]int{"fs": 1, "block": 1, "lost": 1, "deleting": 1, "elsewhere": 1}) {
 		t.Fatal(reads)
+	}
+}
+
+func TestProxy404IsNotObjectNotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "route not configured", http.StatusNotFound)
+	}))
+	defer server.Close()
+	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{node.SchemeGroupVersion, core.SchemeGroupVersion})
+	mapper.Add(node.SchemeGroupVersion.WithKind("RuntimeClass"), meta.RESTScopeRoot)
+	mapper.Add(core.SchemeGroupVersion.WithKind("PersistentVolumeClaim"), meta.RESTScopeNamespace)
+	reader, err := client.New(&rest.Config{Host: server.URL}, client.Options{Mapper: mapper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range []core.PodSpec{{RuntimeClassName: ptr.To("kata")}, {Volumes: []core.Volume{volume("data", "work")}}} {
+		problems, err := preflight.Validate(t.Context(), reader, "team", spec)
+		if len(problems) != 0 || !apierrors.IsUnexpectedServerError(err) {
+			t.Fatalf("expected inconclusive proxy read, got %+v, %v", problems, err)
+		}
 	}
 }
 
