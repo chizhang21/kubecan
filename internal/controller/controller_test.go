@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	networking "k8s.io/api/networking/v1"
 	node "k8s.io/api/node/v1"
@@ -17,7 +18,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
-	api "kubecan/api/v1alpha1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"

@@ -8,7 +8,7 @@ import (
 
 	"github.com/minio/minio-go/v7/pkg/s3utils"
 
-	api "kubecan/api/v1alpha1"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 )
 
 // validateObjectTarget uses the same bucket rules as PUT and version listing.

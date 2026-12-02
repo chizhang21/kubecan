@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	storage "k8s.io/api/storage/v1"
-	api "kubecan/api/v1alpha1"
 )
 
 func cloudProvider(p product) string {

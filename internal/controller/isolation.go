@@ -7,6 +7,7 @@ import (
 	"net"
 	"slices"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	networking "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -15,7 +16,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
-	api "kubecan/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 

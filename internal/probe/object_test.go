@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	api "kubecan/api/v1alpha1"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 )
 
 type objectTransport func(*http.Request) (*http.Response, error)

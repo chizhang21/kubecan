@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	api "kubecan/api/v1alpha1"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 )
 
 // Connectivity checks one HTTP origin using the Pod's DNS and routing.

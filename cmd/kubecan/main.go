@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"os"
 
-	api "kubecan/api/v1alpha1"
-	"kubecan/internal/controller"
-	"kubecan/internal/nodeagent"
-	"kubecan/internal/probe"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
+	"github.com/chizhang21/kubecan/internal/controller"
+	"github.com/chizhang21/kubecan/internal/nodeagent"
+	"github.com/chizhang21/kubecan/internal/probe"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"

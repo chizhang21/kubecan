@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
+	"github.com/chizhang21/kubecan/internal/nodeagent"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -18,8 +20,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	api "kubecan/api/v1alpha1"
-	"kubecan/internal/nodeagent"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )

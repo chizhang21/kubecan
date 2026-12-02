@@ -41,15 +41,19 @@ The node agent requires bound Pod service account tokens and read-only `hostPath
 
 To adopt an existing manifest-based installation, install the chart in the same namespace with `--take-ownership` (Helm 3.17+) and set the image to the one you intend to run. Do not delete the CRDs: deleting them also deletes the existing custom resources.
 
-### Run a check
+### Which tool should I use?
 
-Use the same Kubernetes context you passed to Helm. Start with the discovery summary.
+Suppose a controller wants to start a Pod with RuntimeClass `kata` and mount the existing PVC `workspace` in `my-workload`.
 
-```sh
-kubectl get capabilitydiscovery cluster -o yaml
-```
+1. **What is configured?** Read `kubectl get capabilitydiscovery cluster -o yaml` for the summary; [join the pages](#reading-a-discovery-result) for the full inventory. Finding `kata` or a StorageClass is not proof that this Pod can run.
+2. **Is there a known problem with my proposed Pod?** Import [`github.com/chizhang21/kubecan/pkg/preflight`](pkg/preflight) into your controller. No kubecan installation is required. With your manager's uncached reader and proposed Pod, call:
 
-To check whether a replacement Pod can read the workspace, choose an existing workload namespace and set the StorageClass in [the persistence example](examples/storage.yaml) to one from your cluster. The commands below use `my-workload` and the example's `standard` StorageClass. Grant the probe role once in that namespace. If you installed the Helm release in a namespace other than `kubecan-system`, use that namespace in `--serviceaccount`.
+   ```go
+   problems, readErr := preflight.Validate(ctx, mgr.GetAPIReader(), "my-workload", pod.Spec)
+   ```
+
+   Each problem has a `Field`, `Reason`, and `Message`. For example, mounting a block PVC through `volumeMounts` yields `VolumeModeMismatch` at `spec.containers[0].volumeMounts[0].name`. A non-nil `readErr` means the result is incomplete; retry or report it separately from confirmed problems. The caller needs only `get` on the selected RuntimeClass (cluster scope) and referenced PVCs (workload namespace). A Pending PVC is not necessarily unusable. An empty result with no error is not a scheduling or admission decision.
+3. **Does a replacement Pod actually read the data?** Run the existing [persistence check](examples/storage.yaml). Set its StorageClass to the one backing `workspace` and its optional `runtimeClassName` to `kata`. It tests a temporary claim, **not** the existing `workspace` PVC. Use the cluster context you passed to Helm and grant the probe role once in the workload namespace. If the Helm release is not in `kubecan-system`, substitute its namespace in `--serviceaccount`.
 
 ```sh
 kubectl -n my-workload create rolebinding kubecan-probes \

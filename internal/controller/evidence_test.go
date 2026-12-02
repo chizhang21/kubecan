@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	node "k8s.io/api/node/v1"
-	api "kubecan/api/v1alpha1"
 )
 
 func TestCapabilitiesTraceBackToFacts(t *testing.T) {

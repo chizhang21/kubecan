@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
-	api "kubecan/api/v1alpha1"
 )
 
 // Publish conclusions and a link to the latest check for each outcome.

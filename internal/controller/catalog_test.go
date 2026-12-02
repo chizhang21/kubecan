@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	storage "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	api "kubecan/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 

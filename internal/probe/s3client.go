@@ -18,11 +18,11 @@ import (
 	"strings"
 	"time"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/minio/minio-go/v7/pkg/s3utils"
 	"github.com/minio/minio-go/v7/pkg/signer"
-	api "kubecan/api/v1alpha1"
 )
 
 const objectRequestTimeout = 12 * time.Second

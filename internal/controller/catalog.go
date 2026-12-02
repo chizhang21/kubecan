@@ -3,7 +3,7 @@ package controller
 import (
 	"strings"
 
-	api "kubecan/api/v1alpha1"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 )
 
 // Type describes the storage behind a class. A block backend may present a filesystem to a Pod.

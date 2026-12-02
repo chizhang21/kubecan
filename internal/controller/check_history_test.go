@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	api "kubecan/api/v1alpha1"
 )
 
 func finishedCheck(name, test, phase string, second int64) api.CapabilityCheck {

@@ -3,9 +3,9 @@ package controller
 import (
 	"slices"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
-	api "kubecan/api/v1alpha1"
 )
 
 func networkIdentityMatches(pod, desired *core.Pod) bool {

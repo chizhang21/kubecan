@@ -8,13 +8,13 @@ import (
 	"strconv"
 	"strings"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
+	"github.com/chizhang21/kubecan/internal/probe"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
-	api "kubecan/api/v1alpha1"
-	"kubecan/internal/probe"
 )
 
 func childMeta(check *api.CapabilityCheck, role string) metav1.ObjectMeta {

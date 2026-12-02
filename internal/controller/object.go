@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
+	"github.com/chizhang21/kubecan/internal/probe"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	api "kubecan/api/v1alpha1"
-	"kubecan/internal/probe"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"

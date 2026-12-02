@@ -1,4 +1,4 @@
-module kubecan
+module github.com/chizhang21/kubecan
 
 go 1.26.0
 

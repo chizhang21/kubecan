@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/utils/ptr"
-	api "kubecan/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 

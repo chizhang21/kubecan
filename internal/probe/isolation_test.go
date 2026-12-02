@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	api "kubecan/api/v1alpha1"
+	api "github.com/chizhang21/kubecan/api/v1alpha1"
 )
 
 func TestIsolationControlDetectsOutageBeforeRelease(t *testing.T) {
