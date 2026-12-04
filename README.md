@@ -189,12 +189,16 @@ The node agent's separate ServiceAccount can only create and patch ConfigMaps in
 
 ## Development
 
-Build and test with Go 1.26 or later, and lint the Helm chart:
+[GitHub Actions CI](.github/workflows/ci.yml) runs on every branch push. It checks Go formatting, runs `go vet` and Helm lint, runs the Go unit tests with the race detector, then builds `kubecan:dev` from the Dockerfile. The image stays on the runner; CI does not publish or deploy it.
+
+To build and test locally with Go 1.26 or later:
 
 ```sh
 go build -o /tmp/kubecan ./cmd/kubecan
-go test ./...
-helm lint ./charts/kubecan
+go vet ./...
+go test -race ./...
+helm lint --strict ./charts/kubecan
+docker build -t kubecan:dev .
 ```
 
 Regenerate the checked-in API artifacts after changing the Go types:
