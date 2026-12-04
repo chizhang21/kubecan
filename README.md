@@ -27,7 +27,9 @@ helm upgrade --install kubecan ./charts/kubecan \
   --kube-context kind-dev --namespace kubecan-system --create-namespace --wait
 ```
 
-On another cluster, build and publish the image to a registry your cluster can pull from. Set `image.repository` and a version-specific `image.tag`, or set `image.digest` to pin the image. For example, after publishing `registry.example.com/kubecan:v0.1.0`:
+For a published version, use the OCI Helm install command on its [GitHub Release](https://github.com/chizhang21/kubecan/releases). The packaged chart pins the controller, node agent, and probes to the tested linux/amd64 image digest.
+
+Alternatively, build and publish the image to a registry your cluster can pull from. Set `image.repository` and a version-specific `image.tag`, or set `image.digest` to pin the image. For example, after publishing `registry.example.com/kubecan:v0.1.0`:
 
 ```sh
 helm upgrade --install kubecan ./charts/kubecan \
@@ -202,6 +204,16 @@ go test -race ./...
 helm lint --strict ./charts/kubecan
 docker build -t kubecan:dev .
 ```
+
+### Cutting a release
+
+Push a new `vX.Y.Z` or `vX.Y.Z-rc.N` tag pointing to a commit already on `main`. For example, `git tag -a v0.1.0-rc.1 <commit> -m 'Release candidate'` followed by `git push origin v0.1.0-rc.1`. GitHub tag rulesets restrict creation of `v*` tags to repository admins and block updates and deletions.
+
+The [release workflow](.github/workflows/release.yml) runs the shared CI checks, builds a linux/amd64 image once, verifies the packaged chart’s image references, and runs the Kind end-to-end suite with that image and chart. Only the subsequent publishing job has write permissions. It publishes the versioned image at `ghcr.io/chizhang21/kubecan`, the chart at `oci://ghcr.io/chizhang21/charts/kubecan` (version without `v`), and a GitHub Release with install instructions. RCs are marked as prereleases; no `latest` image or deployment is produced. After first publication, check that **both** GHCR packages are public before advertising anonymous installs.
+
+If publication fails, use **Re-run failed jobs** within seven days to reuse the exact tested artifacts. Matching registry content is skipped; conflicting versions are never intentionally replaced. If the artifacts have expired and a rebuild differs, cut a new version rather than moving a tag or overwriting a package.
+
+### Maintenance
 
 Regenerate the checked-in API artifacts after changing the Go types:
 

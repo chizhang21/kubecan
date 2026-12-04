@@ -18,22 +18,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-
-      - name: Check Go formatting
-        run: |
-          unformatted=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
-          if [[ -n "$unformatted" ]]; then
-            printf 'Run gofmt on:\n%s\n' "$unformatted"
-            exit 1
-          fi
-      - name: Vet Go code
-        run: go vet ./...
-      - name: Lint Helm chart
-        run: helm lint --strict ./charts/kubecan
-      - name: Run unit tests
-        run: go test -race -count=1 ./...
+      - uses: ./.github/actions/verify
       - name: Build dev image
         run: docker build --tag kubecan:dev .

@@ -1,0 +1,29 @@
+name: Verify kubecan
+description: Check Go formatting, vet, lint the Helm chart, and run unit tests
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      with:
+        go-version-file: go.mod
+
+    - name: Check Go formatting
+      shell: bash
+      run: |
+        unformatted=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
+        if [[ -n "$unformatted" ]]; then
+          printf 'Run gofmt on:\n%s\n' "$unformatted"
+          exit 1
+        fi
+    - name: Test release tag policy
+      shell: bash
+      run: bash test/release-tag.sh
+    - name: Vet Go code
+      shell: bash
+      run: go vet ./...
+    - name: Lint Helm chart
+      shell: bash
+      run: helm lint --strict ./charts/kubecan
+    - name: Run unit tests
+      shell: bash
+      run: go test -race -count=1 ./...
