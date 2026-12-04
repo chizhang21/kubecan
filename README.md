@@ -189,7 +189,9 @@ The node agent's separate ServiceAccount can only create and patch ConfigMaps in
 
 ## Development
 
-[GitHub Actions CI](.github/workflows/ci.yml) runs on every branch push. It checks Go formatting, runs `go vet` and Helm lint, runs the Go unit tests with the race detector, then builds `kubecan:dev` from the Dockerfile. The image stays on the runner; CI does not publish or deploy it.
+[GitHub Actions CI](.github/workflows/ci.yml) runs on pushes to `main` and on pull requests targeting `main` when they are opened, reopened, or updated with commits. A push to a feature branch does not trigger a separate push run. Merging a PR triggers a new run on the resulting `main` commit.
+
+Both triggers use the same job: check Go formatting, run `go vet` and Helm lint, run the Go unit tests with the race detector, then build `kubecan:dev`. The image stays on the runner; CI does not publish or deploy it.
 
 To build and test locally with Go 1.26 or later:
 
