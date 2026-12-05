@@ -40,6 +40,10 @@ jobs:
           go install "github.com/google/go-containerregistry/cmd/crane@$CRANE_VERSION"
           go install sigs.k8s.io/kind@v0.33.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Set up Buildx for image archive export
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver: docker-container
       - name: Build and package
         run: bash scripts/release/build.sh "$RUNNER_TEMP/bundle"
       - name: Smoke-test the release in Kind
