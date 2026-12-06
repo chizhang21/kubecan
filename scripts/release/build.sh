@@ -17,10 +17,12 @@ export DIGEST
 [[ $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
 
 cp -R charts/kubecan "$stage/"
+cp LICENSE "$stage/kubecan/LICENSE"
 yq -i '.image.repository = strenv(IMAGE) | .image.tag = strenv(TAG) | .image.digest = strenv(DIGEST)' "$stage/kubecan/values.yaml"
 SOURCE_URL="$source_url" yq -i '.annotations."org.opencontainers.image.source" = strenv(SOURCE_URL)' "$stage/kubecan/Chart.yaml"
 helm package "$stage/kubecan" --version "${TAG#v}" --app-version "$TAG" -d "$bundle"
 chart="$bundle/kubecan-${TAG#v}.tgz"
+tar -xOzf "$chart" kubecan/LICENSE | cmp LICENSE -
 helm lint --strict "$chart"
 helm template kubecan "$chart" --namespace kubecan-system > "$stage/rendered.yaml"
 for expr in \

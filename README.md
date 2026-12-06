@@ -205,6 +205,12 @@ helm lint --strict ./charts/kubecan
 docker build -t kubecan:dev .
 ```
 
+## License
+
+kubecan is licensed under the [Apache License, Version 2.0](LICENSE). The release chart includes `LICENSE`, and the container image includes it at `/licenses/kubecan/LICENSE`.
+
+## Releasing and maintaining kubecan
+
 ### Cutting a release
 
 Push a new `vX.Y.Z` or `vX.Y.Z-rc.N` tag pointing to a commit already on `main`. For example, `git tag -a v0.1.0-rc.1 <commit> -m 'Release candidate'` followed by `git push origin v0.1.0-rc.1`. GitHub tag rulesets restrict creation of `v*` tags to repository admins and block updates and deletions.
